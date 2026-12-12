@@ -1,215 +1,341 @@
+
 package com.govuu.masterai
 
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.camera2.CameraManager
-import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.ActivityCompat
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.ContextCompat
-import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.*
+import java.util.Locale
+
+data class ChatMessage(val text: String, val user: Boolean)
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var tts: TextToSpeech
     private var recognizer: SpeechRecognizer? = null
-    private var flashOn = false
-    private var lastText by mutableStateOf("Namaste bhai, main Govuu hoon. Orb par tap karke bolo.")
+    private val messages = mutableStateListOf<ChatMessage>()
     private var listening by mutableStateOf(false)
+    private var language by mutableStateOf("hi-IN")
+    private var specialist by mutableStateOf("JARVIS")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         tts = TextToSpeech(this, this)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 1)
-        }
-        setContent {
-            val infinite = rememberInfiniteTransition(label = "orb")
-            val pulse by infinite.animateFloat(
-                initialValue = 0.85f, targetValue = 1.1f,
-                animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "pulse"
+
+        messages.add(
+            ChatMessage(
+                "Namaste Govind! Main JARVIS hoon. Aaj kya kaam karna hai?",
+                false
             )
+        )
+
+        setContent {
+            JarvisScreen()
+        }
+    }
+
+    @Composable
+    private fun JarvisScreen() {
+        var input by remember { mutableStateOf("") }
+        val navy = Color(0xFF07111F)
+        val cyan = Color(0xFF00D9FF)
+
+        val permissionLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) startListening()
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(navy)
+                .padding(14.dp)
+        ) {
+            Text(
+                "GOVUU MASTER AI",
+                color = cyan,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                "PERSONAL AI COMMAND CENTER",
+                color = Color.LightGray,
+                fontSize = 11.sp
+            )
+
+            Spacer(Modifier.height(18.dp))
+
             Box(
-                modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A1A)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF10253B), RoundedCornerShape(18.dp))
+                    .padding(15.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Canvas(
-                        modifier = Modifier.size((220 * pulse).dp).clip(CircleShape)
-                            .clickable { startListening() }
+                    Surface(
+                        modifier = Modifier.size(90.dp),
+                        shape = CircleShape,
+                        color = Color(0xFF075078),
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(
+                                    this@MainActivity,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                startListening()
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
                     ) {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF7B2FF7), Color(0xFF00C6FF), Color.Transparent),
-                                center = Offset(size.width / 2, size.height / 2),
-                                radius = size.minDimension / 2
-                            )
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🎙", fontSize = 38.sp)
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Text(
+                        if (listening) "LISTENING..." else "TAP TO SPEAK",
+                        color = cyan,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        specialist,
+                        color = Color.White,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(15.dp))
+
+            Text("AI SPECIALISTS", color = cyan, fontWeight = FontWeight.Bold)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                listOf("JARVIS", "SPORT", "ANALYSIS", "COMMENT", "HOOK").forEach {
+                    FilterChip(
+                        selected = specialist == it,
+                        onClick = { specialist = it },
+                        label = { Text(it, fontSize = 9.sp) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text("LANGUAGE", color = cyan, fontSize = 12.sp)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("hi-IN" to "Hindi", "gu-IN" to "Gujarati", "en-IN" to "English")
+                    .forEach { (code, name) ->
+                        FilterChip(
+                            selected = language == code,
+                            onClick = { language = code },
+                            label = { Text(name) }
                         )
                     }
-                    Spacer(Modifier.height(30.dp))
-                    Text("GOVUU MASTER AI", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Text(if (listening) "Sun raha hoon..." else "Orb par tap karke bolo", color = Color(0xFF00C6FF), fontSize = 16.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Text(lastText, color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 24.dp))
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Text("CHAT WITH JARVIS", color = cyan, fontWeight = FontWeight.Bold)
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                items(messages) { message ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (message.user)
+                            Arrangement.End else Arrangement.Start
+                    ) {
+                        Surface(
+                            color = if (message.user)
+                                Color(0xFF075078) else Color(0xFF17283B),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                message.text,
+                                color = Color.White,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("Message JARVIS...") },
+                    singleLine = true,
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (input.isNotBlank()) {
+                                sendMessage(input)
+                                input = ""
+                            }
+                        }
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedBorderColor = cyan,
+                        unfocusedBorderColor = Color.Gray
+                    )
+                )
+
+                Button(
+                    onClick = {
+                        if (input.isNotBlank()) {
+                            sendMessage(input)
+                            input = ""
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF007FA8)
+                    )
+                ) {
+                    Text("SEND")
                 }
             }
         }
     }
 
-    override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val hindi = Locale("hi", "IN")
-            if (tts.isLanguageAvailable(hindi) >= TextToSpeech.LANG_AVAILABLE) tts.language = hindi
-            else tts.language = Locale.US
-        }
+    private fun sendMessage(text: String) {
+        messages.add(ChatMessage(text, true))
+        val reply = generateReply(text)
+        messages.add(ChatMessage(reply, false))
+        speak(reply)
     }
 
-    private fun speak(text: String) {
-        lastText = text
-        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "govuu")
+    private fun generateReply(text: String): String {
+        val cmd = text.lowercase(Locale.ROOT)
+
+        if (cmd.contains("hello") || cmd.contains("namaste") ||
+            cmd.contains("kem cho")) {
+            return "Namaste Govind! Main JARVIS hoon. Batao kya madad karun?"
+        }
+
+        if (cmd.contains("youtube") || cmd.contains("instagram")) {
+            return "Main $specialist mode mein hoon. Social media analysis feature abhi development mein hai."
+        }
+
+        return when (specialist) {
+            "SPORT" -> "SPORT: Social media management module abhi development mein hai."
+            "ANALYSIS" -> "ANALYSIS: Real account data connect hone ke baad detailed analysis milega."
+            "COMMENT" -> "COMMENT: Comments management module abhi development mein hai."
+            "HOOK" -> "HOOK: Content hooks aur viral ideas module abhi development mein hai."
+            else -> "Main tumhari baat samajhne ki koshish kar raha hoon. Real AI brain agle development phase mein connect hoga."
+        }
     }
 
     private fun startListening() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak("Bhai, is phone me voice recognition available nahi hai.")
+            speak("Voice recognition available nahi hai.")
             return
         }
+
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+
         recognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(p: Bundle?) { listening = true }
+            override fun onReadyForSpeech(params: Bundle?) {
+                listening = true
+            }
+
             override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(v: Float) {}
-            override fun onBufferReceived(b: ByteArray?) {}
-            override fun onEndOfSpeech() { listening = false }
-            override fun onError(e: Int) { listening = false; speak("Samajh nahi aaya bhai, dobara bolo.") }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {
+                listening = false
+            }
+
+            override fun onError(error: Int) {
+                listening = false
+                speak("Dobara bolkar dekho bhai.")
+            }
+
             override fun onResults(results: Bundle?) {
                 listening = false
-                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                val spoken = matches?.firstOrNull()?.lowercase() ?: ""
-                handleCommand(spoken)
+                val result = results?.getStringArrayList(
+                    SpeechRecognizer.RESULTS_RECOGNITION
+                )?.firstOrNull()
+
+                if (!result.isNullOrBlank()) sendMessage(result)
             }
-            override fun onPartialResults(p: Bundle?) {}
-            override fun onEvent(t: Int, p: Bundle?) {}
+
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
         }
+
         recognizer?.startListening(intent)
     }
 
-    private fun handleCommand(cmd: String) {
-        when {
-            cmd.contains("torch") || cmd.contains("flash") || cmd.contains("light") -> toggleFlash()
-            cmd.contains("time") || cmd.contains("samay") || cmd.contains("baje") -> {
-                val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-                speak("Bhai, abhi $time baje hain.")
-            }
-            cmd.contains("date") || cmd.contains("tarikh") || cmd.contains("din") -> {
-                val date = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date())
-                speak("Aaj $date hai.")
-            }
-            cmd.contains("youtube") -> {
-                val query = cmd.replace("youtube", "").replace("chalao", "").replace("play", "").trim()
-                val url = if (query.isEmpty()) "https://www.youtube.com"
-                    else "https://www.youtube.com/results?search_query=" + Uri.encode(query)
-                speak("YouTube khol raha hoon bhai.")
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-            }
-            cmd.contains("whatsapp") -> openApp("com.whatsapp", "WhatsApp")
-            cmd.contains("instagram") -> openApp("com.instagram.android", "Instagram")
-            cmd.contains("camera") -> {
-                speak("Camera khol raha hoon.")
-                startActivity(Intent(MediaStore.ACTION_IMAGE_CAPTURE))
-            }
-            cmd.contains("setting") -> {
-                speak("Settings khol raha hoon.")
-                startActivity(Intent(Settings.ACTION_SETTINGS))
-            }
-            cmd.contains("weather") || cmd.contains("mausam") -> fetchWeather()
-            cmd.contains("joke") || cmd.contains("chutkula") -> {
-                val jokes = listOf(
-                    "Teacher: Homework kahan hai? Student: Sir, dog ne kha liya. Teacher: Dog to vegetarian hai. Student: Isliye to sirf homework khaya.",
-                    "Doctor: Tumhe roz exercise karni chahiye. Patient: Main roz phone uthata hoon, ye bhi to exercise hai.",
-                    "Pappu: Mummy, aaj school me sabne mujhe genius kaha. Mummy: Kyun? Pappu: Kyunki maine teacher ko hi homework de diya."
-                )
-                speak(jokes.random())
-            }
-            cmd.contains("namaste") || cmd.contains("hello") || cmd.contains("hi") ->
-                speak("Namaste bhai. Main Govuu hoon, tumhara personal AI dost. Kya hukum hai?")
-            cmd.contains("kaun ho") || cmd.contains("tumhara naam") ->
-                speak("Main Govuu Master AI hoon, Kanuja bhai ne mujhe banaya hai.")
-            else -> speak("Bhai, ye command abhi seekh raha hoon. Torch, time, YouTube, WhatsApp, camera, weather ya joke bolke try karo.")
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            tts.language = Locale("hi", "IN")
         }
     }
 
-    private fun toggleFlash() {
-        try {
-            val cm = getSystemService(CAMERA_SERVICE) as CameraManager
-            val id = cm.cameraIdList.firstOrNull() ?: return
-            flashOn = !flashOn
-            cm.setTorchMode(id, flashOn)
-            speak(if (flashOn) "Torch on kar di bhai." else "Torch band kar di bhai.")
-        } catch (e: Exception) {
-            speak("Torch nahi chali bhai.")
+    private fun speak(text: String) {
+        if (::tts.isInitialized) {
+            tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "govuu")
         }
-    }
-
-    private fun openApp(pkg: String, name: String) {
-        val intent = packageManager.getLaunchIntentForPackage(pkg)
-        if (intent != null) {
-            speak("$name khol raha hoon bhai.")
-            startActivity(intent)
-        } else speak("Bhai, $name is phone me nahi mila.")
-    }
-
-    private fun fetchWeather() {
-        speak("Ahmedabad ka mausam dekh raha hoon bhai.")
-        Thread {
-            try {
-                val text = URL("https://api.open-meteo.com/v1/forecast?latitude=23.03&longitude=72.58&current_weather=true").readText()
-                val temp = Regex("\"temperature\":([0-9.]+)").find(text)?.groupValues?.get(1) ?: "?"
-                runOnUiThread { speak("Ahmedabad me abhi $temp degree temperature hai bhai.") }
-            } catch (e: Exception) {
-                runOnUiThread { speak("Mausam nahi mila bhai, internet check karo.") }
-            }
-        }.start()
     }
 
     override fun onDestroy() {
         recognizer?.destroy()
-        tts.shutdown()
+        if (::tts.isInitialized) tts.shutdown()
         super.onDestroy()
     }
 }
